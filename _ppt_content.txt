@@ -1,0 +1,127 @@
+=== Slide 1 ===
+  [0] 河北环境工程学院
+  [1] 航班延误分析与预测
+  [2] Flight Delay Analysis
+  [3] 第 11 组
+  [4] 组长：张智博
+  [5] 组员：梅宇哲  魏庆昊  李梓浩  张岩
+  [6] 大数据 B231-232 · 2026.6.22 - 6.28
+  [7] 分布式计算课程设计 · Apache Spark + HDFS + MLlib
+
+=== Slide 2 ===
+  [0] 项目概述
+  [1] Flight Delay Analysis — 全链路 Spark 分布式计算
+  [2] 基于美国交通统计局（BTS）全年航班数据，Spark Core + Spark SQL + Spark MLlib 全链路分布式处理：采集→清洗→存储→分析→预测→可视化
+  [3] 数据源：BTS On-Time Performance 2025 全年 12 个月  |  原始 CSV 约 3.1 GB  |  从 HDFS 分布式读取
+  [4] 2/12
+
+=== Slide 3 ===
+  [0] 系统架构图
+  [1] Spark Core + Spark SQL + Spark MLlib 全链路
+  [2] BTS 原始 CSV(710MB)        HDFS 分布式存储              Spark 计算引擎               可视化        │                      ┌─────────────────┐         ┌──────────────────┐        ┌──────────┐        ▼                      │ hdfs:///flight   │         │  Spark Core      │        │Streamlit │  ┌──────────┐    hdfs dfs     │ /raw/csv/        │         │  .read.csv()     │        │ 仪表盘   │  │ 12 个CSV  ├────────────────►│ 1-12月 2025      │         │ 分布式读取 HDFS   │        │ 5 页     │  │ BTS 数据  │   dfs -put     │ 3.1 GB / 700万条  │         └────────┬─────────┘        └──────────┘  └──────────┘                 │ ~25 HDFS blocks   │                  ▼                               └──────────────────┘          ┌──────────────────┐                                                            │  Spark SQL       │                               ┌─────────────────────┐      │  清洗+特征工程    │                               │ Hive 分区表          │      │  10 维特征        │                               │ flights (Parquet)    │◄─────┤  标签 + class_weight│                               │ year/month 分区      │      └────────┬─────────┘                               └─────────────────────┘               │                                                                     ▼                                                             ┌──────────────────┐                                                             │  Spark MLlib     │                                                             │  StringIndexer   │                                                             │  VectorAssembler │                                                             │  RandomForest    │                                                             │  50棵+权重平衡   │                                                             └──────────────────┘
+  [3] 3/12
+
+=== Slide 4 ===
+  [0] Spark Core: 从 HDFS 分布式读取
+  [1] Spark Core — 分布式数据加载层
+  [2] # Spark Core: HDFS 分布式读取原始数据df = spark.read \    .option("header", "true") \    .option("inferSchema", "true") \    .csv("hdfs://localhost:9000/user/project/flight/raw/csv/")# 选择需要的列（减少 shuffle 数据量）df = df.select("FlightDate", "Reporting_Airline",               "Origin", "Dest", "ArrDelay", ...)
+  [3] 执行流程：
+  [4] ① Driver 向 NameNode 请求文件 block 位置信息
+  [5] ② Executor 在 DataNode 上并行拉取所属 block 数据
+  [6] ③ 数据本地性（Data Locality）：移动计算不移动数据
+  [7] HDFS 关键操作命令：
+  [8] hdfs dfs -mkdir -p /user/project/flight/raw/csv     # 创建目录
+  [9] hdfs dfs -put *.csv /user/project/flight/raw/csv/   # 上传数据
+  [10] hdfs dfs -ls /user/project/flight/raw/csv/          # 查看文件
+  [11] hdfs dfsadmin -report                               # 集群状态
+  [12] 4/12
+
+=== Slide 5 ===
+  [0] Spark SQL: 数据清洗 & 特征工程
+  [1] Spark SQL — DataFrame API 数据变换层
+  [2] # 1. 清洗：过滤异常值df = df.filter(    col("ArrDelay").between(-1440, 1440) &  # ±24h    col("Distance") > 0)# 2. 特征工程：出发小时df = df.withColumn("dep_hour",    (col("CRSDepTime")/100).cast("int"))# 3. 时段分桶（4 桶）df = df.withColumn("time_slot",    when(col("dep_hour") < 6, "凌晨")    .when(col("dep_hour") < 12, "上午")    .when(col("dep_hour") < 18, "下午")    .otherwise("晚间"))# 4. 季节df = df.withColumn("season",    when(col("Month").isin([3,4,5]), "春季")    .when(col("Month").isin([6,7,8]), "夏季")    .when(col("Month").isin([9,10,11]), "秋季")    .otherwise("冬季"))# 5. 标签（FAA 标准：ARR_DELAY > 15 分）df = df.withColumn("label",    when((col("ArrDelay")>15)|(col("Cancelled")==1),1.0).otherwise(0.0))# 6. 类别权重df = df.withColumn("class_weight",    when(col("label")==1.0, 3.86).otherwise(1.0))
+  [3] 原始数据(12月)
+  [4] ~700 万条
+  [5] BTS 2025 全年数据
+  [6] 清洗后
+  [7] 1,641,537
+  [8] 异常移除率 0.24%
+  [9] 延误率
+  [10] 20.57%
+  [11] 约 1:4 不平衡
+  [12] 特征维度
+  [13] 10 维
+  [14] 7 原始 + 3 派生
+  [15] Spark SQL 优化机制（Catalyst）：
+  [16] • 多个 withColumn 自动合并为一次 select
+  [17] • filter 谓词下推到数据源
+  [18] • 一次扫描完成所有变换
+  [19] FAA 延误标准：到港延误 > 15 分钟
+  [20] 5/12
+
+=== Slide 6 ===
+  [0] Spark MLlib: Pipeline + 随机森林
+  [1] Spark MLlib — 分布式机器学习层
+  [2] # Pipeline = 预处理 + 训练 打包pipeline = Pipeline(stages=[    # 1-5: StringIndexer（AA/UA → 0/1）    StringIndexer(inputCol="Reporting_Airline", outputCol="carrier_idx"),    StringIndexer(inputCol="Origin", outputCol="origin_idx"),    StringIndexer(inputCol="Dest", outputCol="dest_idx"),    StringIndexer(inputCol="time_slot", outputCol="time_slot_idx"),    StringIndexer(inputCol="season", outputCol="season_idx"),    # 6: VectorAssembler（10维→1向量）    VectorAssembler(inputCols=FEATURE_COLS, outputCol="features"),    # 7: 随机森林分类器    RandomForestClassifier(        labelCol="label", featuresCol="features",        weightCol="class_weight", numTrees=50,        maxDepth=10, maxBins=500,     # 机场有333种    ),])model = pipeline.fit(train)      # 一行训练preds = model.transform(test)    # 一行预测
+  [3] Pipeline 三大优势：
+  [4] ① 训练和预测预处理 100% 一致
+  [5] ② 保存完整的 Pipeline
+  [6] ③ 避免训练编码、预测忘码bug
+  [7] 为什么选随机森林？
+  [8] • 5/7 特征是类别型
+  [9] • 机场 333 种 StringIndexer 即可
+  [10] • 输出特征重要性，可解释
+  [11] 6/12
+
+=== Slide 7 ===
+  [0] 模型评估结果
+  [1] 召回率 0.38% → 62.15%（class_weight 类别平衡）
+  [2] 混淆矩阵（加权后）
+  [3] 特征重要性（Spark MLlib 自动计算）
+  [4] 7/12
+
+=== Slide 8 ===
+  [0] Hive 分区表 + Spark SQL 多维分析
+  [1] Hive 数据仓库 + Spark SQL 分析引擎
+  [2] CREATE EXTERNAL TABLE flights (    FL_DATE DATE,    OP_UNIQUE_CARRIER STRING,    ORIGIN STRING, DEST STRING,    ARR_DELAY INT, CANCELLED INT,    is_delayed INT, delay_level STRING)PARTITIONED BY (year INT, month_num INT)STORED AS PARQUETTBLPROPERTIES ('parquet.compression'='SNAPPY');
+  [3] 8/12
+
+=== Slide 9 ===
+  [0] 可复现运行步骤
+  [1] 从 0 到 1 完整部署指南
+  [2] # === 1. 启动 Hadoop 集群 ===start-dfs.sh && start-yarn.sh# 验证：jps → NameNode + DataNode + ResourceManager# === 2. 上传数据到 HDFS ===hdfs dfs -mkdir -p /user/project/flight/raw/csvhdfs dfs -put data/raw/*.csv /user/project/flight/raw/csv/hdfs dfs -ls /user/project/flight/raw/csv/# === 3. Spark 全链路训练（Core+SQL+MLlib）===spark-submit --master local[4] --driver-memory 4g \    analysis/train_wsl.py# === 4. Spark SQL 多维分析（可选）===spark-submit analysis/spark_analysis.py# === 5. 启动可视化仪表盘 ===streamlit run visualization/app.py# 访问: http://localhost:8501
+  [3] 运行环境：
+  [4] WSL2 Ubuntu 26.04 LTS
+  [5] Hadoop 3.3.6 / Spark 3.5.8
+  [6] Python 3.14 / PySpark 4.1.2
+  [7] Java OpenJDK 1.8.0_492
+  [8] 输出产物：
+  [9] model/spark_model/ (PipelineModel)
+  [10] model/spark_metadata.json
+  [11] 9/12
+
+=== Slide 10 ===
+  [0] 可视化仪表盘
+  [1] Streamlit + Plotly · 5 页交互式 · taste-skill 设计规则
+  [2] # 仪表盘加载模型做实时推理def predict_delay(carrier, origin, dest, hour, month, dist):    # 构建输入 Spark DataFrame    input_data = spark.createDataFrame([(...)], schema)    # PipelineModel.transform() 实时推理    result = model.transform(input_data)    prob = result.select("probability").collect()[0][0][1]    return prob  # 返回延误概率
+  [3] 设计参考：
+  [4] • taste-skill (46K+ ⭐)
+  [5] • ui-ux-pro-max-skill (93K+ ⭐)
+  [6] • impeccable (22K+ ⭐)
+  [7] 启动: streamlit run app.py
+  [8] 访问: http://localhost:8501
+  [9] 10/12
+
+=== Slide 11 ===
+  [0] 人员分工与技术亮点
+  [1] 第 11 组 · 河北环境工程学院
+  [2] 项目亮点：  1. 全链路 Spark：Core + SQL + MLlib 三个组件全部使用，非单点调包  2. 类别不平衡处理：class_weight 将召回率从 0.38% 提升到 62.15%  3. Pipeline 机制：预处理与训练打包，保证训练/预测编码逻辑完全一致  4. 特征重要性分析：出发时刻比航司重要 3 倍，具有实际业务洞察  5. 真实数据：700 万条 BTS 全年航班数据（仪表盘展示 12 个月完整数据）  6. 设计规则：参考 taste-skill / ui-ux-pro-max / impeccable 设计系统
+  [3] 11/12
+
+=== Slide 12 ===
+  [0] 谢谢！欢迎提问
+  [1] 分布式计算课程设计 · 航班延误分析与预测
+  [2] Apache Spark + HDFS + Hive + Streamlit
+  [3] 第 11 组 · 河北环境工程学院
+  [4] 12/12
+

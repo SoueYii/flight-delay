@@ -1,0 +1,21 @@
+{
+  "accuracy": 0.5889,
+  "precision": 0.2814,
+  "recall": 0.6435,
+  "f1": 0.3915,
+  "auc": 0.6552,
+  "training_records": 1641537,
+  "delay_rate": 20.57,
+  "feature_importance": {
+    "dep_hour": 0.2538,
+    "Reporting_Airline_idx": 0.1466,
+    "Origin_idx": 0.1261,
+    "Distance": 0.0966,
+    "DayOfWeek": 0.0957,
+    "Dest_idx": 0.0898,
+    "time_slot_idx": 0.0662,
+    "is_weekend": 0.0507,
+    "Month": 0.0479,
+    "season_idx": 0.0265
+  }
+}

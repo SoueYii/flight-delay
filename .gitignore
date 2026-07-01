@@ -1,0 +1,25 @@
+# 原始数据（BTS 300MB+ 压缩包）
+data/raw/*.zip
+
+# 清洗缓存（运行时生成）
+data/cleaned/*
+
+# Python 缓存
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 环境
+.env
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 临时
+.temp/
+tmp/

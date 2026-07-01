@@ -1,0 +1,1 @@
+{"class":"org.apache.spark.ml.feature.StringIndexerModel","timestamp":1782368765293,"sparkVersion":"3.5.8","uid":"StringIndexer_4af2029381ea","paramMap":{"outputCol":"Reporting_Airline_idx","handleInvalid":"keep","inputCol":"Reporting_Airline"},"defaultParamMap":{"stringOrderType":"frequencyDesc","outputCol":"StringIndexer_4af2029381ea__output","handleInvalid":"error"}}

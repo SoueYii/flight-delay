@@ -1,0 +1,1 @@
+{"class":"org.apache.spark.ml.feature.StringIndexerModel","timestamp":1782368774252,"sparkVersion":"3.5.8","uid":"StringIndexer_19ed0b76f578","paramMap":{"outputCol":"time_slot_idx","handleInvalid":"keep","inputCol":"time_slot"},"defaultParamMap":{"stringOrderType":"frequencyDesc","outputCol":"StringIndexer_19ed0b76f578__output","handleInvalid":"error"}}
